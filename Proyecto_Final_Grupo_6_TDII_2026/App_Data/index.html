@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Datalogger STM32</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f3f3f1; --surface: #ffffff; --text: #191919; --text2: #666666;
+  --grid: #e6e6e6; --line: #d6d6d6; --hover: #f0f0f0; --ref: #8a8a8a;
+  --accent: #257de0; --on-accent: #ffffff;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --bg: #0f0f0f; --surface: #191919; --text: #efefef; --text2: #9c9c9c;
+    --grid: #2c2c2c; --line: #343434; --hover: #262626; --ref: #8a8a8a;
+    --accent: #338ced; --on-accent: #0f0f0f;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0f0f; --surface: #191919; --text: #efefef; --text2: #9c9c9c;
+  --grid: #2c2c2c; --line: #343434; --hover: #262626; --ref: #8a8a8a;
+  --accent: #338ced; --on-accent: #0f0f0f;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 18px; margin: 0; font-weight: 650; }
+h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; color: var(--text2); text-transform: none; }
+h3 { font-size: 14px; margin: 0; font-weight: 600; }
+.num { font-variant-numeric: tabular-nums; }
+button, select, input { font: inherit; color: var(--text); }
+button { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; min-height: 34px; }
+button:hover:not(:disabled) { background: var(--hover); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+select { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 34px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.top { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.conn { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pill { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; min-height: 34px; }
+.msg { color: var(--text2); font-size: 13px; }
+.msg.warn { color: var(--text); }
+.banner { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.tile .l { color: var(--text2); font-size: 12px; }
+.tile .v { font-size: 26px; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tile .v small { font-size: 13px; font-weight: 500; color: var(--text2); margin-left: 3px; }
+.tile .s { color: var(--text2); font-size: 12px; min-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tiles.stale .tile .v { opacity: .45; }
+
+.panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.row + .row { margin-top: 10px; }
+.big { font-size: 22px; font-weight: 650; min-width: 70px; text-align: center; font-variant-numeric: tabular-nums; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--surface); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+input[type="range"] { flex: 1 1 120px; min-width: 100px; accent-color: var(--accent); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--text2); }
+.chip.ok { color: var(--text); }
+.log { max-height: 108px; overflow: auto; font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--text2); }
+.log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log .err { color: var(--text); font-weight: 600; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
+.filters .grow { flex: 1; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 10px; }
+.charts .wide { grid-column: 1 / -1; }
+.chead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; align-items: baseline; margin-bottom: 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text2); }
+.legend i, .tip i { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+.plot { position: relative; height: 210px; }
+.plot svg { width: 100%; height: 100%; display: block; touch-action: pan-y; }
+.empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text2); }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.14); white-space: nowrap; z-index: 2; display: none; }
+.tip .t { color: var(--text2); margin-bottom: 2px; }
+.tip b { font-variant-numeric: tabular-nums; margin-right: 6px; }
+.tip span { color: var(--text2); }
+
+.tablewrap { overflow: auto; max-height: 340px; margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--grid); }
+th { position: sticky; top: 0; background: var(--surface); color: var(--text2); font-weight: 600; }
+th:first-child, td:first-child { text-align: left; }
+.foot { color: var(--text2); font-size: 12px; margin-top: 12px; }
+@media (max-width: 560px) { .tile .v { font-size: 22px; } .charts { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <h1>Datalogger STM32</h1>
+    <div class="conn">
+      <span class="pill" id="status" role="status">○ Desconectado</span>
+      <select id="port" aria-label="Puerto serie"></select>
+      <select id="baud" aria-label="Velocidad">
+        <option>115200</option><option>38400</option><option>9600</option>
+      </select>
+      <button id="btnConn" class="primary">Conectar</button>
+      <button id="btnTheme" aria-label="Cambiar tema" title="Cambiar tema">Tema</button>
+    </div>
+  </div>
+  <div class="msg" id="err" style="margin: -4px 0 10px;"></div>
+
+  <div class="banner" id="fileBanner" hidden>
+    <span id="fileName"></span>
+    <button id="btnLive">Volver a en vivo</button>
+  </div>
+  <div class="banner" id="clockWarn" hidden>
+    <span id="clockMsg"></span>
+    <button id="btnTime2">Poner hora de la PC</button>
+  </div>
+
+  <div class="tiles" id="tiles">
+    <div class="tile"><div class="l">Temperatura de control</div><div class="v"><span id="vTc">—</span><small>°C</small></div><div class="s" id="sTc">&nbsp;</div></div>
+    <div class="tile"><div class="l">Líquido (DS18B20)</div><div class="v"><span id="vDs">—</span><small>°C</small></div><div class="s">&nbsp;</div></div>
+    <div class="tile"><div class="l">Humedad</div><div class="v"><span id="vHum">—</span><small>%</small></div><div class="s">&nbsp;</div></div>
+    <div class="tile"><div class="l">Presión</div><div class="v"><span id="vPres">—</span><small>hPa</small></div><div class="s">&nbsp;</div></div>
+    <div class="tile"><div class="l">Luz</div><div class="v"><span id="vLux">—</span><small>lx</small></div><div class="s">&nbsp;</div></div>
+    <div class="tile"><div class="l">Ruido</div><div class="v"><span id="vDb">—</span><small>dB</small></div><div class="s">calibrar: tecla k</div></div>
+    <div class="tile"><div class="l">Ventilador</div><div class="v"><span id="vFan">—</span><small>%</small></div><div class="s" id="sFan">&nbsp;</div></div>
+    <div class="tile"><div class="l">Consigna</div><div class="v"><span id="vSp">—</span><small>°C</small></div><div class="s">&nbsp;</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>Consigna</h2>
+      <div class="row">
+        <button id="spDown" aria-label="Bajar consigna 1 grado">−</button>
+        <div class="big"><span id="spShow">—</span> °C</div>
+        <button id="spUp" aria-label="Subir consigna 1 grado">+</button>
+      </div>
+      <div class="msg" style="margin-top:8px">Rango 25 a 60 °C, de a 1 °C.</div>
+    </div>
+    <div class="card">
+      <h2>Ventilador</h2>
+      <div class="row">
+        <div class="seg" role="group" aria-label="Modo del ventilador">
+          <button id="fanAuto" aria-pressed="false">Auto</button>
+          <button id="fanManual" aria-pressed="false">Manual</button>
+        </div>
+      </div>
+      <div class="row">
+        <input type="range" id="fanSlider" min="0" max="100" step="5" value="50" aria-label="Duty del ventilador">
+        <span class="num" id="fanVal" style="min-width:42px;text-align:right">50 %</span>
+        <button id="fanApply">Aplicar</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Datalogger</h2>
+      <div class="row"><button id="btnTime">Poner hora de la PC</button></div>
+      <div class="chips" id="chips" style="margin-top:10px"></div>
+    </div>
+    <div class="card">
+      <h2>Respuestas</h2>
+      <div class="log" id="log" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="filters">
+    <div class="seg" role="group" aria-label="Rango de tiempo">
+      <button data-range="300000" aria-pressed="false">5 min</button>
+      <button data-range="900000" aria-pressed="true">15 min</button>
+      <button data-range="1800000" aria-pressed="false">30 min</button>
+      <button data-range="0" aria-pressed="false">Todo</button>
+    </div>
+    <span class="grow"></span>
+    <button id="btnTable" aria-pressed="false">Ver tabla</button>
+    <a id="btnExport" href="/api/export.csv" download><button type="button">Exportar CSV</button></a>
+    <button id="btnOpen">Abrir DATOS.CSV…</button>
+    <input type="file" id="file" accept=".csv,.txt,text/csv" hidden>
+  </div>
+
+  <div class="charts" id="charts"></div>
+
+  <div class="tablewrap" id="tableWrap" hidden>
+    <table><thead><tr>
+      <th>Hora</th><th>Control °C</th><th>Líquido °C</th><th>BMP180 °C</th><th>Humedad %</th><th>Presión hPa</th><th>Luz lx</th><th>Ruido dB</th><th>Ventilador %</th><th>Consigna °C</th>
+    </tr></thead><tbody id="tbody"></tbody></table>
+  </div>
+
+  <div class="foot" id="foot"></div>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const SP_MIN = 25, SP_MAX = 60;
+
+const S = {
+  live: [], seq: 0, mode: "live", file: [], fileName: "",
+  range: 900000, table: false, connected: false, lastRx: 0, skew: 0,
+  fanMode: null, replyMax: 0, hoverX: null, busy: false, ports: ""
+};
+
+/* ---------- utilidades ---------- */
+const fmt = (v, d) => (v === null || v === undefined || Number.isNaN(v)) ? "—" : v.toFixed(d);
+const pad = (n) => String(n).padStart(2, "0");
+function hms(ms, withDate) {
+  const d = new Date(ms);
+  const t = pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  return withDate ? d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + t : t;
+}
+async function api(path, body) {
+  const opt = body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "datalogger" },
+    body: JSON.stringify(body)
+  };
+  const r = await fetch(path, opt);
+  return r.json();
+}
+function niceTicks(min, max, n) {
+  if (!(max > min)) { min -= 1; max += 1; }
+  const step0 = (max - min) / n, mag = Math.pow(10, Math.floor(Math.log10(step0))), norm = step0 / mag;
+  const step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
+  const ticks = [];
+  for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-9 && ticks.length < 50; v += step) ticks.push(+v.toPrecision(12));
+  return ticks;
+}
+function timeTicks(x0, x1, n) {
+  const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400].map((s) => s * 1000);
+  let step = steps[steps.length - 1];
+  for (const s of steps) { if ((x1 - x0) / s <= n) { step = s; break; } }
+  if ((x1 - x0) / step > n * 2) step = Math.ceil((x1 - x0) / n / 86400000) * 86400000;   /* rangos de semanas o mas */
+  const off = new Date(x0).getTimezoneOffset() * 60000;
+  const out = [];
+  for (let t = Math.ceil((x0 - off) / step) * step + off; t <= x1 && out.length < 50; t += step) out.push(t);
+  return { ticks: out, step };
+}
+function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+const svgNS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(svgNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+/* ---------- graficos ---------- */
+const CHARTS = [
+  { id: "temp", title: "Temperaturas", unit: "°C", dec: 1, wide: true,
+    series: [{ k: "tc", n: "Control", c: "--s1" }, { k: "ds", n: "Líquido", c: "--s2" }, { k: "bmp", n: "BMP180", c: "--s3" }],
+    ref: { k: "sp", n: "Consigna" } },
+  { id: "db", title: "Ruido", unit: "dB", dec: 1, series: [{ k: "db", n: "Ruido", c: "--s1" }] },
+  { id: "fan", title: "Ventilador", unit: "%", dec: 0, min: 0, max: 100, series: [{ k: "fan", n: "Ventilador", c: "--s1" }] },
+  { id: "hum", title: "Humedad", unit: "%", dec: 1, series: [{ k: "hum", n: "Humedad", c: "--s1" }] },
+  { id: "pres", title: "Presión", unit: "hPa", dec: 1, series: [{ k: "pres", n: "Presión", c: "--s1" }] },
+  { id: "lux", title: "Luz", unit: "lx", dec: 0, series: [{ k: "lux", n: "Luz", c: "--s1" }] }
+];
+
+function buildCharts() {
+  const host = $("charts");
+  for (const c of CHARTS) {
+    const card = document.createElement("div");
+    card.className = "card" + (c.wide ? " wide" : "");
+    const head = document.createElement("div");
+    head.className = "chead";
+    const h = document.createElement("h3");
+    h.textContent = c.title + " (" + c.unit + ")";
+    head.appendChild(h);
+    if (c.series.length > 1 || c.ref) {
+      const lg = document.createElement("div");
+      lg.className = "legend";
+      for (const s of c.series.concat(c.ref ? [{ n: c.ref.n, c: "--ref", ref: true }] : [])) {
+        const sp = document.createElement("span");
+        const i = document.createElement("i");
+        i.style.borderTopColor = "var(" + s.c + ")";
+        if (s.ref) i.style.borderTopWidth = "1px";
+        sp.appendChild(i);
+        sp.appendChild(document.createTextNode(s.n));
+        lg.appendChild(sp);
+      }
+      head.appendChild(lg);
+    }
+    card.appendChild(head);
+    const plot = document.createElement("div");
+    plot.className = "plot";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", c.title + ": ver la tabla para los valores");
+    plot.appendChild(svg);
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "Esperando datos…";
+    plot.appendChild(empty);
+    const tip = document.createElement("div");
+    tip.className = "tip";
+    plot.appendChild(tip);
+    card.appendChild(plot);
+    host.appendChild(card);
+    c.svg = svg; c.empty = empty; c.tip = tip; c.plot = plot; c.data = []; c.dom = null; c.hover = false;
+    svg.addEventListener("pointermove", (ev) => hover(c, ev));
+    svg.addEventListener("pointerdown", (ev) => hover(c, ev));
+    svg.addEventListener("pointerleave", () => { c.hover = false; S.hoverX = null; clearHover(c); });
+  }
+  new ResizeObserver(() => drawAll()).observe(host);
+}
+
+function view() {
+  const all = S.mode === "file" ? S.file : S.live;
+  if (!all.length) return [];
+  if (!S.range) return all;
+  const last = all[all.length - 1].x;
+  let i = all.length - 1;
+  while (i > 0 && all[i - 1].x >= last - S.range) i--;
+  return all.slice(i);
+}
+
+function drawAll() {
+  const data = view();
+  for (const c of CHARTS) draw(c, data);
+  drawTable(data);
+}
+
+function draw(c, data) {
+  const svg = c.svg, W = c.plot.clientWidth, H = c.plot.clientHeight;
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  c.data = data;
+  const keys = c.series.map((s) => s.k).concat(c.ref ? [c.ref.k] : []);
+  const has = data.some((d) => keys.some((k) => d[k] !== null && d[k] !== undefined));
+  c.empty.style.display = has ? "none" : "grid";
+  if (!has || W < 50) { c.dom = null; return; }
+
+  const m = { l: 46, r: 14, t: 10, b: 24 };
+  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  let x0 = data[0].x, x1 = data[data.length - 1].x;
+  if (x1 === x0) x1 = x0 + 1000;
+  let lo = Infinity, hi = -Infinity;
+  for (const d of data) for (const k of keys) {
+    const v = d[k]; if (v === null || v === undefined) continue;
+    if (v < lo) lo = v; if (v > hi) hi = v;
+  }
+  if (c.min !== undefined) lo = Math.min(lo, c.min);
+  if (c.max !== undefined) hi = Math.max(hi, c.max);
+  const padv = (hi - lo) * 0.08 || 1;
+  if (c.min === undefined) lo -= padv; if (c.max === undefined) hi += padv;
+  const yt = niceTicks(lo, hi, 4);
+  const X = (x) => m.l + ((x - x0) / (x1 - x0)) * pw;
+  const Y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * ph;
+  const grid = cssVar("--grid"), t2 = cssVar("--text2"), surface = cssVar("--surface");
+
+  for (const v of yt) {                                   // rejilla y etiquetas del eje y
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: grid, "stroke-width": 1 }, svg);
+    const t = el("text", { x: m.l - 6, y: Y(v) + 4, "text-anchor": "end", fill: t2, "font-size": 11 }, svg);
+    t.textContent = Math.abs(yt[1] - yt[0]) < 1 ? v.toFixed(1) : String(Math.round(v));
+  }
+  const tt = timeTicks(x0, x1, Math.max(2, Math.floor(pw / 90)));
+  const sameDay = new Date(x0).toDateString() === new Date(x1).toDateString();
+  for (const t of tt.ticks) {
+    const edge = X(t) > W - m.r - 24;                      // la ultima marca no se corta en el borde
+    const lab = el("text", { x: edge ? W - m.r : X(t), y: H - 6, "text-anchor": edge ? "end" : "middle", fill: t2, "font-size": 11 }, svg);
+    const d = new Date(t);
+    lab.textContent = tt.step >= 60000 ? pad(d.getHours()) + ":" + pad(d.getMinutes()) + (sameDay ? "" : " " + pad(d.getDate()) + "/" + pad(d.getMonth() + 1))
+                                         : pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+
+  function path(key) {
+    /* Con muchos puntos se decima: por cada columna de pixel solo se dibujan
+       el primero, el minimo, el maximo y el ultimo. Se ve igual y el SVG queda liviano. */
+    let dstr = "", pen = false, bx = null, b = null;
+    const put = (x, v) => { dstr += (pen ? "L" : "M") + x.toFixed(1) + " " + Y(v).toFixed(1); pen = true; };
+    const flush = () => {
+      if (!b) return;
+      const pts = [b.f, b.mn, b.mx, b.l].sort((p, q) => p.x - q.x);
+      let prev = null;
+      for (const q of pts) { if (q !== prev) put(X(q.x), q.v); prev = q; }
+      b = null;
+    };
+    const fast = data.length > pw * 2;
+    for (const d of data) {
+      const v = d[key];
+      if (v === null || v === undefined) { flush(); pen = false; continue; }
+      if (!fast) { put(X(d.x), v); continue; }
+      const col = Math.floor(X(d.x));
+      if (b && col !== bx) flush();
+      const q = { x: d.x, v };
+      if (!b) { b = { f: q, mn: q, mx: q, l: q }; bx = col; }
+      else { if (v < b.mn.v) b.mn = q; if (v > b.mx.v) b.mx = q; b.l = q; }
+    }
+    flush();
+    return dstr;
+  }
+  if (c.ref) el("path", { d: path(c.ref.k), fill: "none", stroke: cssVar("--ref"), "stroke-width": 1, "stroke-linejoin": "round" }, svg);
+  for (const s of c.series) {
+    const col = cssVar(s.c);
+    el("path", { d: path(s.k), fill: "none", stroke: col, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    for (let i = data.length - 1; i >= 0; i--) {            // punto final con anillo de superficie
+      const v = data[i][s.k];
+      if (v === null || v === undefined) continue;
+      el("circle", { cx: X(data[i].x), cy: Y(v), r: 5, fill: col, stroke: surface, "stroke-width": 2 }, svg);
+      break;
+    }
+  }
+  c.hg = el("g", { "pointer-events": "none" }, svg);
+  c.dom = { X, Y, x0, x1, m, W, H };
+  if (c.hover && S.hoverX !== null) showHover(c, S.hoverX);
+}
+
+function nearest(data, x) {
+  let a = 0, b = data.length - 1;
+  while (b - a > 1) { const mid = (a + b) >> 1; if (data[mid].x < x) a = mid; else b = mid; }
+  return Math.abs(data[a].x - x) <= Math.abs(data[b].x - x) ? a : b;
+}
+function hover(c, ev) {
+  if (!c.dom || !c.data.length) return;
+  const r = c.svg.getBoundingClientRect();
+  const px = ev.clientX - r.left;
+  const { m, W, x0, x1 } = c.dom;
+  const x = x0 + ((px - m.l) / (W - m.l - m.r)) * (x1 - x0);
+  c.hover = true;
+  S.hoverX = x;
+  showHover(c, x);
+}
+function clearHover(c) {
+  if (c.hg) while (c.hg.firstChild) c.hg.removeChild(c.hg.firstChild);
+  c.tip.style.display = "none";
+}
+function showHover(c, x) {
+  if (!c.dom || !c.data.length) return;
+  clearHover(c);
+  const d = c.data[nearest(c.data, x)];
+  const { X, Y, m, W, H } = c.dom;
+  const cx = X(d.x), surface = cssVar("--surface");
+  el("line", { x1: cx, x2: cx, y1: m.t, y2: H - m.b, stroke: cssVar("--text2"), "stroke-width": 1 }, c.hg);
+  c.tip.textContent = "";
+  const t = document.createElement("div");
+  t.className = "t";
+  t.textContent = hms(d.x, S.mode === "file");
+  c.tip.appendChild(t);
+  const rows = c.series.concat(c.ref ? [{ k: c.ref.k, n: c.ref.n, c: "--ref", ref: true }] : []);
+  for (const s of rows) {
+    const v = d[s.k];
+    const row = document.createElement("div");
+    const i = document.createElement("i");
+    i.style.borderTopColor = "var(" + s.c + ")";
+    row.appendChild(i);
+    const b = document.createElement("b");
+    b.textContent = v === null || v === undefined ? "—" : v.toFixed(c.dec) + " " + c.unit;
+    row.appendChild(b);
+    const sp = document.createElement("span");
+    sp.textContent = s.n;
+    row.appendChild(sp);
+    c.tip.appendChild(row);
+    if (v !== null && v !== undefined && !s.ref)
+      el("circle", { cx, cy: Y(v), r: 5, fill: cssVar(s.c), stroke: surface, "stroke-width": 2 }, c.hg);
+  }
+  c.tip.style.display = "block";
+  const tw = c.tip.offsetWidth;
+  c.tip.style.left = Math.max(0, Math.min(W - tw, cx + 12 + tw > W ? cx - 12 - tw : cx + 12)) + "px";
+  c.tip.style.top = (m.t + 4) + "px";
+}
+
+function drawTable(data) {
+  if (!S.table) return;
+  const body = $("tbody");
+  body.textContent = "";
+  const rows = data.slice(-60).reverse();
+  for (const d of rows) {
+    const tr = document.createElement("tr");
+    const cells = [hms(d.x, S.mode === "file"), fmt(d.tc, 1), fmt(d.ds, 1), fmt(d.bmp, 1), fmt(d.hum, 1),
+                   fmt(d.pres, 1), fmt(d.lux, 0), fmt(d.db, 1), fmt(d.fan, 0), fmt(d.sp, 1)];
+    for (const t of cells) { const td = document.createElement("td"); td.textContent = t; tr.appendChild(td); }
+    body.appendChild(tr);
+  }
+}
+
+/* ---------- tarjetas, estado y controles ---------- */
+const SENSORS = [[0x01, "DS18B20"], [0x02, "HTU21"], [0x04, "BMP180"], [0x08, "BH1750"], [0x10, "RTC"], [0x20, "Micrófono"]];
+
+function renderLatest() {
+  const all = S.mode === "file" ? S.file : S.live;
+  const d = all.length ? all[all.length - 1] : null;
+  $("vTc").textContent = d ? fmt(d.tc, 1) : "—";
+  $("sTc").textContent = d && d.src ? "fuente " + d.src : " ";
+  $("vDs").textContent = d ? fmt(d.ds, 1) : "—";
+  $("vHum").textContent = d ? fmt(d.hum, 1) : "—";
+  $("vPres").textContent = d ? fmt(d.pres, 1) : "—";
+  $("vLux").textContent = d ? fmt(d.lux, 0) : "—";
+  $("vDb").textContent = d ? fmt(d.db, 1) : "—";
+  $("vFan").textContent = d ? fmt(d.fan, 0) : "—";
+  $("vSp").textContent = d ? fmt(d.sp, 0) : "—";
+  $("spShow").textContent = d && d.sp !== null ? fmt(d.sp, 0) : "—";
+  $("sFan").textContent = S.fanMode ? (S.fanMode === "auto" ? "modo automático" : "modo manual") : " ";
+  $("fanAuto").setAttribute("aria-pressed", S.fanMode === "auto");
+  $("fanManual").setAttribute("aria-pressed", S.fanMode === "manual");
+
+  const chips = $("chips");
+  chips.textContent = "";
+  for (const [bit, name] of SENSORS) {
+    const ok = d ? (d.mask & bit) !== 0 : false;
+    const s = document.createElement("span");
+    s.className = "chip" + (ok ? " ok" : "");
+    s.textContent = (ok ? "✓ " : "✗ ") + name;
+    chips.appendChild(s);
+  }
+  // hora del datalogger vs hora de la PC
+  const warn = $("clockWarn");
+  if (S.mode === "live" && d) {
+    const fw = new Date(d.ts.replace(" ", "T")).getTime();
+    const diff = Math.abs(fw - d.x);
+    if (!d.hv || Number.isNaN(fw)) {
+      $("clockMsg").textContent = "El datalogger no tiene hora válida.";
+      warn.hidden = false;
+    } else if (diff > 120000) {
+      const mins = Math.round(diff / 60000);
+      $("clockMsg").textContent = "La hora del datalogger difiere de la PC en " +
+        (mins >= 120 ? Math.round(mins / 60) + " h" : mins + " min") + ".";
+      warn.hidden = false;
+    } else warn.hidden = true;
+  } else warn.hidden = true;
+}
+
+function renderConn(st) {
+  S.connected = st.connected;
+  const pill = $("status");
+  pill.textContent = st.connected ? "● Conectado a " + st.port + " · " + (st.port === "SIM" ? "simulador" : st.baud) : "○ Desconectado";
+  $("btnConn").textContent = st.connected ? "Desconectar" : "Conectar";
+  $("err").textContent = st.error || "";
+  $("err").className = "msg" + (st.error ? " warn" : "");
+  const age = st.connected && S.lastRx ? (st.now_ms - S.lastRx) / 1000 : 0;
+  $("tiles").className = "tiles" + (st.connected && age > 5 ? " stale" : "");
+  const live = S.mode === "live";
+  for (const id of ["spDown", "spUp", "fanAuto", "fanManual", "fanApply", "btnTime", "btnTime2", "fanSlider"])
+    $(id).disabled = !(st.connected && live);
+  $("foot").textContent = (st.connected ? "Recibidos " + st.rx_lines + " registros" + (st.rx_other ? " · " + st.rx_other + " líneas ignoradas" : "") +
+    (age > 5 ? " · sin datos hace " + Math.round(age) + " s" : "") : "") + (st.log ? " · copia en registros/" + st.log : "");
+}
+
+let ports = null;
+async function loadPorts(force) {
+  const p = await api("/api/ports");
+  const key = p.ports.join("|");
+  if (!force && key === S.ports) return p;
+  S.ports = key;
+  const sel = $("port"), cur = sel.value || p.port;
+  sel.textContent = "";
+  for (const name of p.ports) {
+    const o = document.createElement("option");
+    o.value = name; o.textContent = name === "SIM" ? "SIM (simulador)" : name;
+    sel.appendChild(o);
+  }
+  if (p.ports.includes(cur)) sel.value = cur;
+  return p;
+}
+
+function consumeReplies(list) {
+  const log = $("log");
+  for (const r of list) {
+    if (r.id <= S.replyMax) continue;
+    S.replyMax = r.id;
+    const row = document.createElement("div");
+    row.className = r.text.startsWith("ERR") ? "err" : "";
+    row.textContent = hms(r.t) + "  " + r.text;
+    log.insertBefore(row, log.firstChild);
+    while (log.children.length > 30) log.removeChild(log.lastChild);
+    let m = /modo=(\w+)/.exec(r.text);
+    if (m) S.fanMode = m[1] === "auto" ? "auto" : "manual";
+    if (/^OK FAN=AUTO/.test(r.text)) S.fanMode = "auto";
+    else if (/^OK FAN=\d+/.test(r.text)) S.fanMode = "manual";
+  }
+}
+
+let lastGet = 0;
+async function poll() {
+  try {
+    const st = await api("/api/state?since=" + S.seq);
+    if (st.seq < S.seq) { S.live = []; }                 // el servidor se reinicio
+    S.seq = st.seq;
+    for (const d of st.hist) S.live.push(d);
+    if (S.live.length > 7200) S.live.splice(0, S.live.length - 7200);
+    S.lastRx = st.last_rx_ms;
+    consumeReplies(st.replies);
+    renderConn(st);
+    if (st.connected && Date.now() - lastGet > 10000) { lastGet = Date.now(); api("/api/cmd", { cmd: "GET" }); }
+    if (S.mode === "live") { renderLatest(); if (st.hist.length || !S.drawn) { drawAll(); S.drawn = true; } }
+    await loadPorts(false);
+  } catch (e) {
+    $("status").textContent = "○ Sin servidor";
+    $("err").textContent = "No responde la aplicación de PC (¿sigue abierta?).";
+  }
+}
+
+async function send(cmd) {
+  const r = await api("/api/cmd", { cmd });
+  if (!r.ok) {
+    $("err").textContent = r.error || "No se pudo enviar (¿sin conexión?)";
+  }
+  setTimeout(poll, 250);
+}
+
+/* ---------- archivo DATOS.CSV de la SD ---------- */
+function parseFile(text) {
+  const rows = [];
+  let bad = 0;
+  const num = (s) => { s = s.trim(); if (s === "") return null; const v = Number(s); return Number.isFinite(v) ? v : null; };
+  for (const line of text.split(/\r?\n/)) {
+    const f = line.trim().split(",");
+    if (f.length < 16 || !/^\d+$/.test(f[0])) { if (line.trim() && !line.startsWith("idx")) bad++; continue; }
+    const hv = f[2] === "1";
+    const dx = hv ? new Date(f[1].replace(" ", "T")).getTime() : NaN;
+    rows.push({ x: dx, ticks: num(f[3]) || 0, ts: f[1], hv: hv && !Number.isNaN(dx), ds: num(f[4]), htu: num(f[5]), bmp: num(f[6]),
+                hum: num(f[7]), pres: num(f[8]), lux: num(f[9]), db: num(f[10]), mask: parseInt(f[11], 16) || 0,
+                tc: num(f[12]), src: f[13], sp: num(f[14]), fan: num(f[15]) });
+  }
+  // Filas sin hora valida: se ubican con los ticks respecto de la primera fila con hora valida
+  // (hacia atras y hacia adelante); sin ninguna hora valida, el final del archivo se ancla a "ahora".
+  let ref = rows.findIndex((r) => r.hv);
+  if (ref < 0 && rows.length) { rows[rows.length - 1].x = Date.now(); ref = rows.length - 1; }
+  for (let i = ref - 1; i >= 0; i--) {
+    if (!Number.isNaN(rows[i].x)) continue;
+    const dt = rows[i + 1].ticks - rows[i].ticks;
+    rows[i].x = rows[i + 1].x - (dt >= 0 ? dt : 1000);
+  }
+  for (let i = Math.max(ref, 0) + 1; i < rows.length; i++) {
+    if (!Number.isNaN(rows[i].x)) continue;
+    const dt = rows[i].ticks - rows[i - 1].ticks;
+    rows[i].x = rows[i - 1].x + (dt >= 0 ? dt : 1000);
+  }
+  return { rows, bad };
+}
+
+/* ---------- eventos ---------- */
+function init() {
+  buildCharts();
+  try { const t = localStorage.getItem("theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+  $("btnTheme").onclick = () => {
+    const cur = document.documentElement.getAttribute("data-theme");
+    const dark = cur ? cur === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    const next = dark ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("theme", next); } catch (e) {}
+    drawAll();
+  };
+  $("btnConn").onclick = async () => {
+    if (S.connected) await api("/api/disconnect", {});
+    else await api("/api/connect", { port: $("port").value, baud: Number($("baud").value) });
+    setTimeout(poll, 300);
+  };
+  $("spDown").onclick = () => stepSp(-1);
+  $("spUp").onclick = () => stepSp(1);
+  $("fanAuto").onclick = () => send("FAN=AUTO");
+  $("fanManual").onclick = () => send("FAN=" + $("fanSlider").value);
+  $("fanApply").onclick = () => send("FAN=" + $("fanSlider").value);
+  $("fanSlider").oninput = () => { $("fanVal").textContent = $("fanSlider").value + " %"; };
+  const syncTime = async () => { const r = await api("/api/synctime", {}); if (!r.ok) $("err").textContent = "No se pudo enviar la hora"; setTimeout(poll, 400); };
+  $("btnTime").onclick = syncTime;
+  $("btnTime2").onclick = syncTime;
+  for (const b of document.querySelectorAll("[data-range]")) b.onclick = () => {
+    S.range = Number(b.dataset.range);
+    for (const o of document.querySelectorAll("[data-range]")) o.setAttribute("aria-pressed", o === b);
+    drawAll();
+  };
+  $("btnTable").onclick = () => {
+    S.table = !S.table;
+    $("btnTable").setAttribute("aria-pressed", S.table);
+    $("tableWrap").hidden = !S.table;
+    drawAll();
+  };
+  $("btnOpen").onclick = () => $("file").click();
+  $("file").onchange = async () => {
+    const f = $("file").files[0];
+    if (!f) return;
+    const { rows, bad } = parseFile(await f.text());
+    $("file").value = "";
+    if (!rows.length) { $("err").textContent = "El archivo no tiene registros válidos."; return; }
+    S.file = rows; S.mode = "file"; S.fileName = f.name;
+    $("fileName").textContent = "Mostrando " + f.name + " (" + rows.length + " registros" + (bad ? ", " + bad + " líneas ignoradas" : "") + ")";
+    $("fileBanner").hidden = false;
+    $("btnExport").style.display = "none";
+    S.range = 0;
+    for (const o of document.querySelectorAll("[data-range]")) o.setAttribute("aria-pressed", o.dataset.range === "0");
+    renderLatest(); drawAll(); poll();
+  };
+  $("btnLive").onclick = () => {
+    S.mode = "live"; S.file = [];
+    $("fileBanner").hidden = true;
+    $("btnExport").style.display = "";
+    S.range = 900000;
+    for (const o of document.querySelectorAll("[data-range]")) o.setAttribute("aria-pressed", o.dataset.range === "900000");
+    renderLatest(); drawAll(); poll();
+  };
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawAll);
+  loadPorts(true).then(poll);
+  setInterval(poll, 1000);
+}
+
+function stepSp(delta) {
+  const d = S.live.length ? S.live[S.live.length - 1] : null;
+  const cur = d && d.sp !== null ? d.sp : 35;
+  send("SP=" + Math.min(SP_MAX, Math.max(SP_MIN, Math.round(cur) + delta)));
+}
+
+init();
+</script>
+</body>
+</html>
