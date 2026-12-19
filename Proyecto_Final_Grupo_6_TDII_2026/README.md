@@ -103,10 +103,6 @@ PC/                    Aplicación de PC (datalogger_app.py, index.html, require
 
 Los módulos propios, de cualquier capa, están en `Drivers/APIs/Inc` y `Drivers/APIs/Src`; la división por capas de la tabla anterior es lógica.
 
-## Tablero impreso en 3D
-
-El ensamble de Fusion 360 (`.f3d`), los STEP de todos los componentes con sus links de descarga, los archivos de impresión (`.3mf` y `.stl`), las plantillas de prueba y el mapa de las guías de cables están en [`Tablero_3D/`](Tablero_3D). Su README explica cómo abrir cada cosa y de dónde se descargó cada modelo.
-
 ## Compilar y cargar
 
 1. Abrir el proyecto en **STM32CubeIDE**.
